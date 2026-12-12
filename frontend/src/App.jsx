@@ -4,6 +4,27 @@ import { API, request } from './api'
 const WHATSAPP_NUMBER = '919952367870' // CROSSKEYS primary contact number, international format without +
 const whatsappLink = (message) => `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`
 
+const STATIC_GALLERY_IMAGES = [
+  '4U5A7647.JPG',
+  '4U5A7652.JPG',
+  '4U5A7660.JPG',
+  '4U5A7667.JPG',
+  '4U5A7693.JPG',
+  '4U5A7696.JPG',
+  '4U5A7707.JPG',
+  '4U5A8223.JPG',
+  '4U5A8227.JPG',
+  '4U5A8234.JPG',
+  '4U5A8284.JPG',
+  '4U5A8295.JPG',
+  '20261023_181423.jpg',
+  '20261023_181523.jpg',
+].map((filename, index) => ({
+  id: index + 1,
+  image_url: `/images/${filename}`,
+  section: 'gallery',
+}))
+
 export default function App() {
   const [rooms, setRooms] = useState([])
   const [slides, setSlides] = useState([])
@@ -11,7 +32,7 @@ export default function App() {
   const [slideInterval, setSlideInterval] = useState(10)
   const [roomPhotoIndices, setRoomPhotoIndices] = useState({})
   const [enquiry, setEnquiry] = useState({ check_in: '', check_out: '', guests: '' })
-  const [galleryImages, setGalleryImages] = useState([])
+  const [galleryImages, setGalleryImages] = useState(STATIC_GALLERY_IMAGES)
   const galleryTrackRef = useRef(null)
   const [notice, setNotice] = useState('')
 
@@ -122,16 +143,21 @@ export default function App() {
       })
       .catch(error => console.error('CROSSKEYS slideshow API error:', error))
 
-    request('/api/gallery').then(data => { if (!cancelled) setGalleryImages(Array.isArray(data?.images) ? data.images : []) }).catch(error => console.error('CROSSKEYS gallery API error:', error))
+    
 
     return () => { cancelled = true }
   }, [])
   useEffect(() => {
-    if (slides.length < 2) return
-    const timer = setInterval(() => setSlideIndex(i => (i + 1) % slides.length), slideInterval * 1000)
-    return () => clearInterval(timer)
-  }, [slides.length, slideInterval])
-  useEffect(() => { if (slideIndex >= slides.length) setSlideIndex(0) }, [slides.length, slideIndex])
+  const slideCount = slides.length || 4
+
+  if (slideCount < 2) return
+
+  const timer = setInterval(() => {
+    setSlideIndex(index => (index + 1) % slideCount)
+  }, slideInterval * 1000)
+
+  return () => clearInterval(timer)
+}, [slides.length, slideInterval])
 
   const enquiryMessage = (roomName = '') => {
     const lines = [
@@ -145,28 +171,48 @@ export default function App() {
     return lines.join('\n')
   }
 
-  const imageUrl = (path) => {
-    if (!path) return ''
-    if (/^https?:\/\//i.test(path)) return path
-    return `${API.replace(/\/$/, '')}/${String(path).replace(/^\//, '')}`
-  }
+  
+const imageUrl = (path) => {
+  if (!path) return ''
 
-  const defaultHeroImages = [
-    'https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=2000&q=85',
-    'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=2000&q=85',
-    'https://images.unsplash.com/photo-1582719508461-905c673771fd?auto=format&fit=crop&w=2000&q=85',
-    'https://images.unsplash.com/photo-1578683010236-d716f9a3f461?auto=format&fit=crop&w=2000&q=85'
-  ]
+  // Images stored in frontend/public should load directly from Netlify
+  if (path.startsWith('/images/')) return path
+
+  // Keep external image URLs unchanged
+  if (/^https?:\/\//i.test(path)) return path
+
+  // Existing backend-uploaded images
+  return `${API.replace(/\/$/, '')}/${String(path).replace(/^\//, '')}`
+}
+
+
+ 
+const staticHeroImageFiles = [
+  '4U5A7647.JPG',
+  '4U5A7660.JPG',
+  '4U5A7693.JPG',
+  '4U5A8223.JPG',
+]
+
+const heroImages = slides.length
+  ? slides.map((image, index) => ({
+      key: image.id ?? `admin-slide-${index}`,
+      url:
+        imageUrl(
+          image.image_url || image.url || image.path || image.file_path
+        ) || `/images/${staticHeroImageFiles[index % staticHeroImageFiles.length]}`,
+      fallback: `/images/${staticHeroImageFiles[index % staticHeroImageFiles.length]}`,
+    }))
+  : staticHeroImageFiles.map((filename, index) => ({
+      key: `static-slide-${index}`,
+      url: `/images/${filename}`,
+      fallback: `/images/${filename}`,
+    }))
+
   // Keep the hero visible even if the admin API returns a slightly different image field
   // or an uploaded file URL fails to load. The fallback is applied per image.
-  const heroImages = slides.length
-    ? slides.map((image, index) => ({
-        key: image.id ?? `admin-slide-${index}`,
-        url: imageUrl(image.image_url || image.url || image.path || image.file_path) || defaultHeroImages[index % defaultHeroImages.length],
-        fallback: defaultHeroImages[index % defaultHeroImages.length]
-      }))
-    : defaultHeroImages.map((url, index) => ({ key: `default-${index + 1}`, url, fallback: url }))
-
+  
+    
   // Each gallery arrow advances exactly two photo cards, not the full viewport.
   const scrollGalleryByTwo = (direction) => {
     const track = galleryTrackRef.current
